@@ -1,11 +1,11 @@
 This crate provides a couple of iterator adapters for deduplication of elements from a source iterator, inspired by the dedup methods in `Vec`.
 
 # `dedup`
-The `DedupIteratorAdapter` is an iterator adapter that removes consecutive repeated elements from the source iterator.
-The `dedup` trait method of `DedupIteratorAdapter` returns a `DedupIterator`.
+The `DedupAdapter` is an iterator adapter that removes consecutive repeated elements from the source iterator.
+The `dedup` trait method of `DedupAdapter` returns a `Dedup` iterator struct.
 ## Example
  ```rust
-use dedup_iter::DedupIteratorAdapter;
+use dedup_iter::DedupAdapter;
 
 assert_eq!("abcdefe", "aabbccdddeeeeffffeee".chars().dedup().collect::<String>());
  ```
