@@ -1,6 +1,9 @@
 //! This crate provides a couple of iterator adapters for deduplication of elements from a source iterator, inspired by the dedup methods
 //! in `Vec`.
 //!
+//! If the source iterator resumes after returning `None`, each adapter returns
+//! that `None` and starts a new run on the next item.
+//!
 //! # `dedup`
 //! The `DedupAdapter` is an iterator adapter that removes consecutive repeated elements from the source iterator.
 //! The `dedup` trait method returns a `Dedup` iterator struct.
@@ -52,8 +55,7 @@ pub struct Dedup<I>
 where
     I: Iterator,
 {
-    iter: I,
-    pending: Option<I::Item>,
+    iter: std::iter::Peekable<I>,
 }
 
 /// An iterator that removes elements that are the same as previous one, according the provided function.
@@ -64,8 +66,7 @@ pub struct DedupBy<I, F>
 where
     I: Iterator,
 {
-    iter: I,
-    pending: Option<I::Item>,
+    iter: std::iter::Peekable<I>,
     same_bucket: F,
 }
 
@@ -88,13 +89,8 @@ where
     type Item = I::Item;
 
     fn next(&mut self) -> Option<I::Item> {
-        let current = self.pending.take().or_else(|| self.iter.next())?;
-        for x in self.iter.by_ref() {
-            if x != current {
-                self.pending = Some(x);
-                break;
-            }
-        }
+        let current = self.iter.next()?;
+        while self.iter.next_if_eq(&current).is_some() {}
         Some(current)
     }
 }
@@ -107,13 +103,12 @@ where
     type Item = I::Item;
 
     fn next(&mut self) -> Option<I::Item> {
-        let current = self.pending.take().or_else(|| self.iter.next())?;
-        for x in self.iter.by_ref() {
-            if !(self.same_bucket)(&current, &x) {
-                self.pending = Some(x);
-                break;
-            }
-        }
+        let current = self.iter.next()?;
+        while self
+            .iter
+            .next_if(|next| (self.same_bucket)(&current, next))
+            .is_some()
+        {}
         Some(current)
     }
 }
@@ -138,6 +133,7 @@ where
                 return Some(x);
             }
         }
+        self.current_key = None;
         None
     }
 }
@@ -149,8 +145,7 @@ pub trait DedupAdapter: Iterator {
         Self: Sized,
     {
         Dedup {
-            iter: self,
-            pending: None,
+            iter: self.peekable(),
         }
     }
 }
@@ -163,8 +158,7 @@ pub trait DedupByAdapter<F>: Iterator {
         F: Fn(&Self::Item, &Self::Item) -> bool,
     {
         DedupBy {
-            iter: self,
-            pending: None,
+            iter: self.peekable(),
             same_bucket,
         }
     }
@@ -333,6 +327,32 @@ mod tests {
         let first = source.by_ref().dedup_by(|a, b| a == b).next();
         assert_eq!(first, Some(1));
         assert_eq!(source.next(), Some(3));
+    }
+
+    fn batches() -> impl Iterator<Item = u8> {
+        let mut items = [Some(1), Some(1), None, Some(1), Some(2), None].into_iter();
+        std::iter::from_fn(move || items.next().flatten())
+    }
+
+    fn check_batches(mut iter: impl Iterator<Item = u8>) {
+        assert_eq!(iter.by_ref().collect::<Vec<_>>(), [1]);
+        assert_eq!(iter.by_ref().collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(iter.next(), None);
+    }
+
+    #[test]
+    fn dedup_preserves_batches() {
+        check_batches(batches().dedup());
+    }
+
+    #[test]
+    fn dedup_by_preserves_batches() {
+        check_batches(batches().dedup_by(|a, b| a == b));
+    }
+
+    #[test]
+    fn dedup_by_key_preserves_batches() {
+        check_batches(batches().dedup_by_key(|x| *x));
     }
 
     #[test]
