@@ -185,6 +185,11 @@ impl<I, F> DedupByAdapter<F> for I where I: Iterator {}
 
 impl<I, F, K> DedupByKeyAdapter<F, K> for I where I: Iterator {}
 
+// Runs the README examples as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 #[cfg(test)]
 mod tests {
     use super::*;
